@@ -282,7 +282,7 @@ export const openApiPaths = {
     get: {
       summary: 'Consultar respostas paginadas',
       description:
-        'Requer Bearer. Aceita setor, período ISO 8601, turno e paginação. Respostas e campos de Ouvidoria são limitados pelo perfil autorizado.',
+        'Requer Bearer. Aceita setor, período ISO 8601, turno, tag e paginação. Respostas e campos de Ouvidoria são limitados pelo perfil autorizado.',
       tags: ['reports'],
       security: [{ bearerAuth: [] }],
       responses: { '200': { description: 'Página de respostas com `items`, `limit` e `offset`.' } },
@@ -296,6 +296,16 @@ export const openApiPaths = {
       tags: ['dashboard'],
       responses: { '200': { description: 'Indicadores agregados.' } },
     },
+  },
+  '/api/v1/tags': {
+    get: { summary: 'Listar tags', description: 'Requer perfil Admin ou Ouvidoria.', tags: ['tags'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Tags disponíveis e inativas.' } } },
+    post: { summary: 'Cadastrar tag', description: 'Requer perfil Admin ou Ouvidoria.', tags: ['tags'], security: [{ bearerAuth: [] }], responses: { '201': { description: 'Tag criada.' } } },
+  },
+  '/api/v1/tags/{id}': {
+    patch: { summary: 'Editar ou desativar tag', description: 'Requer perfil Admin ou Ouvidoria. Tags vinculadas são desativadas, nunca apagadas.', tags: ['tags'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Tag atualizada.' } } },
+  },
+  '/api/v1/audit': {
+    get: { summary: 'Consultar auditoria', description: 'Requer perfil Admin. Filtra eventos por usuário, período, módulo e ação.', tags: ['tags'], security: [{ bearerAuth: [] }], responses: { '200': { description: 'Lista de eventos administrativos.' } } },
   },
 };
 

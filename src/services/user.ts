@@ -1,5 +1,6 @@
 import { transaction } from '../utils/database.js';
 import * as model from '../models/user.js';
+import * as auditModel from '../models/tag.js';
 import { hashPassword, type Principal } from '../infrastructure/auth.js';
 import { AppError, forbidden } from '../domain/errors.js';
 import { type UserInput } from '../validators/user.js';
@@ -34,6 +35,7 @@ export async function create(principal: Principal, input: UserInput) {
       if (assigned.rows[0]!.count !== input.sectorIds.length)
         throw new AppError(400, 'Invalid sector assignments', 'VALIDATION_ERROR');
     }
+    await auditModel.insertAudit([principal.id, 'create', 'users', profile.rows[0]!.id, {}, { role: input.role, sectorIds: input.sectorIds }], client);
     return profile.rows[0]!;
   });
 }

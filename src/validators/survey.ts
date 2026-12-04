@@ -13,6 +13,8 @@ export const responseSchema = z
             questionId: id,
             score: z.number().int().min(1).max(5),
             questionText: z.string().max(300),
+            tagIds: z.array(id).max(20).optional(),
+            otherDescription: z.string().trim().max(500).optional(),
           })
           .strict(),
       )

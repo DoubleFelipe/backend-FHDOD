@@ -5,5 +5,5 @@ import { requirePanel } from '../middlewares/auth.js';
 export async function questionRoutes(app: FastifyInstance) {
   app.get('/questions', { preHandler: requirePanel }, controller.list);
   app.post('/questions', { preHandler: requirePanel }, controller.create);
-  app.patch('/questions/:id', { preHandler: requirePanel }, controller.deactivate);
+  app.patch('/questions/:id', { preHandler: requirePanel }, controller.update);
 }

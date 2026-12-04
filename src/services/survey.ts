@@ -1,10 +1,10 @@
 import { transaction, withClient } from '../utils/database.js';
 import * as model from '../models/survey.js';
+import * as tagModel from '../models/tag.js';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { badRequest, notFound } from '../domain/errors.js';
 import { hashToken } from '../infrastructure/auth.js';
-import { shiftFor } from '../domain/metrics.js';
 
 import type { Submission, SurveyInput } from '../validators/survey.js';
 import type { Principal } from '../infrastructure/auth.js';
@@ -54,14 +54,26 @@ export async function submitResponse(slug: string, idempotencyKey: string, input
     if (input.complaint && input.complaint.contact && !input.complaint.consent)
       throw badRequest('Contact consent is required');
     const responseId = randomUUID();
-    const attendedAt = input.attendedAt ? new Date(input.attendedAt) : null;
-    const shift = shiftFor(attendedAt ?? new Date());
-    await model.insertResponse([responseId, surveyId, input.npsScore, shift, attendedAt], client);
-    for (const answer of input.answers)
+    await model.insertResponse([responseId, surveyId, input.npsScore], client);
+    for (const answer of input.answers) {
       await model.insertAnswer(
         [responseId, answer.score, answer.questionId, answer.questionText],
         client,
       );
+      const tagIds = answer.tagIds ?? [];
+      if (new Set(tagIds).size !== tagIds.length) throw badRequest('Duplicate tag');
+      const allowed = await model.allowedTags([answer.questionId, answer.score, tagIds], client);
+      if (allowed.rowCount !== tagIds.length) throw badRequest('Invalid tag for question or score');
+      if (answer.otherDescription?.trim()) {
+        const threshold = await model.questionTagThreshold([answer.questionId], client);
+        if (threshold.rows[0]?.trigger_max_score === null || answer.score > threshold.rows[0]!.trigger_max_score!)
+          throw badRequest('Other feedback is not available for this score');
+      }
+      for (const tag of allowed.rows)
+        await model.insertResponseTag([responseId, answer.questionId, tag.id, tag.label], client);
+      if (answer.otherDescription?.trim())
+        await model.insertOtherFeedback([responseId, answer.questionId, answer.otherDescription.trim()], client);
+    }
     if (input.complaint) {
       const complaint = await model.insertComplaint(
         [
@@ -97,6 +109,10 @@ export async function publish(principal: Principal, input: SurveyInput) {
       await assertSectorAccess(client, principal, input.sector_id);
     });
   } else if (!['admin', 'ombudsman'].includes(principal.role)) throw forbidden();
-  const result = await model.publish([input.sector_id, input.title, input.tablet_reset_seconds]);
-  return result.rows[0]!;
+  return transaction(async (client) => {
+    const result = await model.publish([input.sector_id, input.title, input.tablet_reset_seconds], client);
+    const survey = result.rows[0]!;
+    await tagModel.insertAudit([principal.id, 'create', 'surveys', survey.id, {}, { sector_id: survey.sector_id, title: survey.title }], client);
+    return survey;
+  });
 }
