@@ -1,6 +1,6 @@
 # Arquitetura MVC da API FHDOD
 
-Atualizado em 26/11/2026. A refatoração mantém Node.js, TypeScript, Fastify e PostgreSQL, as 25 operações HTTP e os formatos JSON existentes. Este repositório é o backend; a apresentação pertence ao frontend externo, que ficou fora das alterações por decisão do usuário.
+Atualizado em 04/12/2026. A API mantém Node.js, TypeScript, Fastify e PostgreSQL e os contratos existentes, com novos recursos de tags e auditoria. A apresentação permanece no frontend externo FHDOD.
 
 ## Responsabilidades e fluxo
 
@@ -34,7 +34,7 @@ flowchart LR
 
 `src/app.ts` apenas compõe o Fastify, plugins, middlewares e rotas. Controllers não executam SQL. Services não conhecem request/reply. Models recebem valores tipados e um cliente opcional, permitindo que operações compostas compartilhem a mesma conexão. Scripts operacionais de migration e bootstrap não são endpoints.
 
-A camada View é externa: a API serializa JSON para o frontend. Nenhuma pasta frontend artificial ou mudança visual foi introduzida. A raiz foi mantida para preservar os comandos do Render.
+A camada View é externa: a API serializa JSON para o frontend. O repositório frontend mantém execução Vercel; este repositório preserva a configuração Render e também tem Dockerfile para Compose local.
 
 ## Fluxos preservados
 
@@ -43,10 +43,10 @@ A camada View é externa: a API serializa JSON para o frontend. Nenhuma pasta fr
 - **Refresh:** a sessão é bloqueada e conferida por JTI/hash, revogada e substituída numa transação. Falhas revertem a rotação.
 - **Senha provisória:** acesso ao painel bloqueado; `/auth/me` e troca de senha permanecem disponíveis. Após a troca, o backend lê o novo estado sem depender de reemissão do access token.
 - **Pesquisa pública:** somente setor ativo e pesquisa publicada; perguntas globais e do setor, ativas.
-- **Submissão:** bloqueia a pesquisa, reserva chave idempotente por pesquisa, valida perguntas/notas/consentimento e grava resposta, avaliações, ocorrência, job e chave numa transação. Repetições retornam o mesmo ID. Falhas também removem gravações parciais.
+- **Submissão:** bloqueia a pesquisa, reserva chave idempotente por pesquisa, valida perguntas/notas/tags/consentimento e grava resposta, avaliações, tags selecionadas, ocorrência, job e chave numa transação. Os timestamps e o turno são obtidos no PostgreSQL. Repetições retornam o mesmo ID; falhas removem gravações parciais.
 - **Acesso:** Admin gerencia contas; Admin/Ouvidoria têm funções globais autorizadas; gestores veem agregados e gerenciam pesquisas/perguntas dos setores atribuídos. Ocorrências e relatórios individuais são restritos a Admin/Ouvidoria.
 
-Data de atendimento permanece opcional. O turno usa `America/Sao_Paulo`: manhã [07:00,12:00), tarde [12:00,19:00), noite [19:00,07:00). Sem atendimento informado, usa-se a hora da submissão. Filtros temporais mantêm `from` inclusivo e `to` exclusivo, agora validando `from < to`.
+A API ignora `attendedAt` legado enviado pelo cliente. `attended_at` e `created_at` são gerados pelo PostgreSQL em UTC; o turno usa o mesmo instante convertido em `America/Sao_Paulo`. Filtros temporais mantêm `from` inclusivo e `to` exclusivo. Tags são associadas a perguntas e respeitam o limite de nota definido. A trilha de auditoria registra eventos administrativos selecionados e bloqueia edição/exclusão por trigger SQL.
 
 ## Erros e segurança
 
@@ -56,6 +56,6 @@ CORS usa origens explícitas, sem credenciais; Helmet, limite de corpo de 32 KiB
 
 ## Limites operacionais
 
-Não houve alteração de schema, execução de migrations em bancos existentes, importação de dados, deploy ou mudança no frontend. Os testes aplicam as migrations num PostgreSQL em memória com PGlite; rede, TLS, múltiplas conexões concorrentes e a hospedagem real ainda precisam de staging.
+A migration 003 adiciona tags e auditoria de forma incremental; os registros existentes permanecem preservados. Migrations não foram executadas em ambientes hospedados, nem houve deploy. Os testes locais aplicam as migrations num PostgreSQL em memória com PGlite; rede, TLS, múltiplas conexões concorrentes e ambiente real ainda precisam de validação em staging.
 
 Métricas ainda leem notas para cálculo em memória; agregação SQL deve ser guiada por volume e medição. Rate limit usa armazenamento local do processo; múltiplas instâncias precisam de armazenamento compartilhado. A fila `notification_jobs` permanece persistida, sem worker/provedor de e-mail. Detalhes e próximos passos: [relatório](REFACTOR-REPORT.md) e [testes](TESTING.md).

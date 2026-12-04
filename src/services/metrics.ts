@@ -14,6 +14,7 @@ export async function dashboard(principal: Principal, query: MetricsQuery) {
       query.from ?? null,
       query.to ?? null,
       query.shift ?? null,
+      query.tagId ?? null,
     ];
     const rows = await model.findResponses(params, client);
     const ratings = await model.findRatings(params, client);

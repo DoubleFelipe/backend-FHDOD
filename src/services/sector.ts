@@ -1,5 +1,6 @@
-import { withClient } from '../utils/database.js';
+import { transaction, withClient } from '../utils/database.js';
 import * as model from '../models/sector.js';
+import * as auditModel from '../models/tag.js';
 import { type Principal } from '../infrastructure/auth.js';
 import { forbidden } from '../domain/errors.js';
 import { assertSectorAccess } from './access.js';
@@ -22,6 +23,10 @@ export async function publicSectors() {
 export async function create(principal: Principal, input: SectorInput) {
   if (!['admin', 'ombudsman'].includes(principal.role)) throw forbidden();
 
-  const result = await model.insert([input.name, input.slug]);
-  return result.rows[0]!;
+  return transaction(async (client) => {
+    const result = await model.insert([input.name, input.slug], client);
+    const sector = result.rows[0]!;
+    await auditModel.insertAudit([principal.id, 'create', 'sectors', sector.id, {}, { name: sector.name, slug: sector.slug }], client);
+    return sector;
+  });
 }

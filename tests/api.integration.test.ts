@@ -19,6 +19,7 @@ const sectorA = randomUUID(),
 const questionA = randomUUID(),
   questionB = randomUUID(),
   globalQuestion = randomUUID();
+const tagA = randomUUID();
 const profileIds = {
   admin: randomUUID(),
   ombudsman: randomUUID(),
@@ -110,6 +111,8 @@ beforeAll(async () => {
       [id, sector, required],
     );
   }
+  await database.query('INSERT INTO tags (id, label) VALUES ($1, $2)', [tagA, 'Tag de teste FHDOD']);
+  await database.query('INSERT INTO question_tags (question_id, tag_id, trigger_max_score) VALUES ($1, $2, 2)', [questionA, tagA]);
   app = buildApp();
   app.addHook('onRoute', (route) => {
     for (const method of Array.isArray(route.method) ? route.method : [route.method]) {
@@ -285,12 +288,16 @@ describe('API with isolated PostgreSQL', () => {
       expect.arrayContaining([questionA, globalQuestion]),
     );
     expect(result.questions.map((q: { id: string }) => q.id)).not.toContain(questionB);
+    expect(result.questions.find((q: { id: string }) => q.id === questionA).tags).toEqual([
+      { id: tagA, label: 'Tag de teste FHDOD', triggerMaxScore: 2 },
+    ]);
     expect((await call('GET', '/surveys/public/unknown')).statusCode).toBe(404);
     expect((await call('GET', '/surveys/public/INVALID')).statusCode).toBe(400);
   });
   it('stores responses, historical text, complaints and notification jobs exactly once', async () => {
     const body = {
       ...submission(),
+      answers: [{ ...submission().answers[0]!, tagIds: [tagA] }],
       complaint: { comment: 'Demora no atendimento', contact: '11900000000', consent: true },
     };
     const key = randomUUID();
@@ -303,13 +310,12 @@ describe('API with isolated PostgreSQL', () => {
     expect(await count('answers')).toBe(1);
     expect(await count('complaints')).toBe(1);
     expect(await count('notification_jobs')).toBe(1);
-    const saved = await database.query('SELECT shift, attended_at FROM responses WHERE id = $1', [
-      first.json().id,
-    ]);
-    expect(saved.rows[0]).toMatchObject({
-      shift: 'morning',
-      attended_at: new Date(body.attendedAt),
-    });
+    expect(await count('response_tags')).toBe(1);
+    const saved = await database.query<{ shift: string; attended_at: Date; created_at: Date }>(
+      'SELECT shift, attended_at, created_at FROM responses WHERE id = $1', [first.json().id],
+    );
+    expect(saved.rows[0]!.attended_at.getTime()).toBeGreaterThan(Date.now() - 60_000);
+    expect(Math.abs(saved.rows[0]!.attended_at.getTime() - saved.rows[0]!.created_at.getTime())).toBeLessThan(1000);
     const answer = await database.query(
       'SELECT question_text FROM answers WHERE response_id = $1',
       [first.json().id],
@@ -327,22 +333,26 @@ describe('API with isolated PostgreSQL', () => {
       { ...submission(), answers: [...submission().answers, ...submission().answers] },
       { ...submission(), complaint: { contact: '11900000000', consent: false } },
       { ...submission(5), complaint: { comment: 'Invalid condition', consent: false } },
+      { ...submission(3), answers: [{ ...submission(3).answers[0]!, tagIds: [tagA] }] },
+      { ...submission(2), answers: [{ ...submission(2).answers[0]!, tagIds: [tagA, tagA] }] },
     ]) {
       expect((await submit(body)).statusCode).toBe(400);
     }
     expect(await count('submission_keys')).toBe(before);
     expect((await submit({ npsScore: 11, answers: [] })).statusCode).toBe(400);
   });
-  it('accepts omitted appointment time and calculates a submission-time shift', async () => {
-    const result = await submit({ npsScore: 9, answers: [] }, 'sector-b');
+  it('ignores the device timestamp and records database time and the São Paulo shift', async () => {
+    const result = await submit({ ...submission(5, questionB), attendedAt: '2010-01-01T00:00:00Z', npsScore: 9 }, 'sector-b');
     expect(result.statusCode).toBe(201);
     const row = (
-      await database.query<{ attended_at: Date | null; shift: string }>(
-        'SELECT attended_at, shift FROM responses WHERE id = $1',
+      await database.query<{ attended_at: Date | null; created_at: Date; shift: string }>(
+        'SELECT attended_at, created_at, shift FROM responses WHERE id = $1',
         [result.json().id],
       )
     ).rows[0]!;
-    expect(row.attended_at).toBeNull();
+    expect(row.attended_at).not.toBeNull();
+    expect(Math.abs(row.attended_at!.getTime() - Date.now())).toBeLessThan(60_000);
+    expect(Math.abs(row.attended_at!.getTime() - row.created_at.getTime())).toBeLessThan(1000);
     expect(['morning', 'afternoon', 'night']).toContain(row.shift);
   });
   it('rolls back response, answers, complaint and key if notification persistence fails', async () => {
@@ -431,6 +441,22 @@ describe('API with isolated PostgreSQL', () => {
       (await database.query('SELECT id FROM questions WHERE id = $1', [created.json().id])).rows,
     ).toHaveLength(1);
   });
+  it('manages tags, associates score triggers, restricts audit and keeps audit rows immutable', async () => {
+    expect((await call('GET', '/tags', 'sector_manager')).statusCode).toBe(200);
+    expect((await call('GET', '/audit', 'sector_manager')).statusCode).toBe(403);
+    expect((await call('GET', '/audit', 'ombudsman')).statusCode).toBe(403);
+    const created = await call('POST', '/tags', 'admin', { label: 'Tag temporária de teste' });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().id;
+    expect((await call('PATCH', `/tags/${id}`, 'admin', { active: false })).json()).toMatchObject({ active: false });
+    expect((await call('PATCH', `/tags/${id}`, 'ombudsman', { label: 'Tag atualizada de teste', active: true })).json()).toMatchObject({ label: 'Tag atualizada de teste', active: true });
+    expect((await call('PATCH', `/questions/${questionA}`, 'admin', { tags: [{ id: tagA, triggerMaxScore: 1 }] })).statusCode).toBe(200);
+    expect((await call('PATCH', `/questions/${questionA}`, 'admin', { tags: [{ id: tagA, triggerMaxScore: 2 }] })).statusCode).toBe(200);
+    const audit = await call('GET', '/audit?module=tags&action=create&limit=10', 'admin');
+    expect(audit.statusCode).toBe(200);
+    expect(audit.json().some((row: { record_id: string }) => row.record_id === id)).toBe(true);
+    await expect(database.query('UPDATE audit_logs SET action = $1 WHERE record_id = $2', ['tamper', id])).rejects.toThrow();
+  });
   it('reads and replaces notification settings for privileged roles only', async () => {
     expect((await call('GET', '/settings/notifications', 'admin')).json()).toEqual({
       notification_emails: [],
@@ -446,10 +472,16 @@ describe('API with isolated PostgreSQL', () => {
     const metrics = await call('GET', '/dashboard/metrics', 'sector_manager');
     expect(metrics.json()).toMatchObject({ total: 1, nps: 0, average: 2, ratings: 1 });
     expect(metrics.json().sectors).toEqual([expect.objectContaining({ id: sectorA })]);
+    expect((await call('GET', `/dashboard/metrics?tagId=${tagA}`, 'admin')).json().total).toBe(1);
     expect(
       (await call('GET', `/dashboard/metrics?sectorId=${sectorB}`, 'sector_manager')).statusCode,
     ).toBe(403);
-    const filter = `sectorId=${sectorA}&from=2026-11-26T12:00:00Z&to=2026-11-26T13:00:00Z&shift=morning`;
+    const newest = (await database.query<{ attended_at: Date; shift: string }>(
+      'SELECT r.attended_at, r.shift FROM responses r JOIN surveys sv ON sv.id = r.survey_id WHERE sv.sector_id = $1 ORDER BY r.created_at DESC LIMIT 1', [sectorA],
+    )).rows[0]!;
+    const from = new Date(newest.attended_at.getTime() - 1000).toISOString();
+    const to = new Date(newest.attended_at.getTime() + 1000).toISOString();
+    const filter = `sectorId=${sectorA}&from=${from}&to=${to}&shift=${newest.shift}`;
     expect((await call('GET', `/dashboard/metrics?${filter}`, 'admin')).json().total).toBe(1);
     expect(
       (
@@ -472,6 +504,10 @@ describe('API with isolated PostgreSQL', () => {
       'ombudsman',
     );
     expect(complaints.json().items).toHaveLength(1);
+    expect(complaints.json().items[0].tags).toEqual([
+      { questionId: questionA, label: 'Tag de teste FHDOD', description: null },
+    ]);
+    expect((await call('GET', `/complaints?tagId=${tagA}`, 'admin')).json().items).toHaveLength(1);
     const id = complaints.json().items[0].id;
     expect(
       (await call('PATCH', `/complaints/${id}`, 'ombudsman', { status: 'in_progress' })).json(),
@@ -498,6 +534,11 @@ describe('API with isolated PostgreSQL', () => {
         }),
       ],
     });
+    const tagged = await call('GET', `/reports/responses?tagId=${tagA}`, 'admin');
+    expect(tagged.json().items).toHaveLength(1);
+    expect(tagged.json().items[0].answers[0].tags).toEqual([
+      { label: 'Tag de teste FHDOD', description: null },
+    ]);
     expect(
       (await call('GET', '/reports/responses?limit=1&offset=100', 'ombudsman')).json().items,
     ).toEqual([]);
@@ -506,6 +547,7 @@ describe('API with isolated PostgreSQL', () => {
     for (const path of [
       '/reports/responses?limit=101',
       '/reports/responses?offset=-1',
+      '/reports/responses?tagId=invalid',
       '/dashboard/metrics?from=2026-11-27T00:00:00Z&to=2026-11-26T00:00:00Z',
       '/sectors?sectorId=invalid',
       '/complaints?status=invalid',
@@ -645,6 +687,6 @@ describe('API with isolated PostgreSQL', () => {
       }
     }
     expect(documented).toEqual(registered);
-    expect(documented.size).toBe(27);
+    expect(documented.size).toBe(31);
   });
 });

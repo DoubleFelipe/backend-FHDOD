@@ -69,6 +69,7 @@ export interface PublicSurveyRow {
     kind: Question['kind'];
     required: boolean;
     sectorId: string | null;
+    tags: { id: string; label: string; triggerMaxScore: number }[];
   }[];
 }
 export interface SurveyResponse {
@@ -112,7 +113,7 @@ export interface SubmissionKey {
 export interface ReportResponse extends Omit<SurveyResponse, 'survey_id'> {
   sector_id: string;
   sector_name: string;
-  answers: { questionId: string; questionText: string; score: number }[];
+  answers: { questionId: string; questionText: string; score: number; tags: { label: string | null; description: string | null }[] }[];
   complaint: {
     comment: string | null;
     contact: string | null;

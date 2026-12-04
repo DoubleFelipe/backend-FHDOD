@@ -16,4 +16,10 @@ describe('survey metrics', () => {
     expect(shiftFor(new Date('2026-10-29T15:00:00Z'))).toBe('afternoon');
     expect(shiftFor(new Date('2026-10-29T23:00:00Z'))).toBe('night');
   });
+  it('keeps the local day and shift correct around UTC midnight and shift boundaries', () => {
+    expect(shiftFor(new Date('2026-12-03T02:59:59Z'))).toBe('night');
+    expect(shiftFor(new Date('2026-12-03T10:00:00Z'))).toBe('morning');
+    expect(shiftFor(new Date('2026-12-03T15:00:00Z'))).toBe('afternoon');
+    expect(shiftFor(new Date('2026-12-03T22:00:00Z'))).toBe('night');
+  });
 });
