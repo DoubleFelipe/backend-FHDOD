@@ -15,7 +15,7 @@ O envio efetivo de e-mails e uma interface frontend não estão implementados ne
 
 ## Tecnologias e arquitetura
 
-Node.js 22+, TypeScript estrito, Fastify 5, PostgreSQL via `pg`, Zod, JWT com `jose`, hash Argon2id, plugins Fastify de CORS/Helmet/limite de requisições, Swagger/OpenAPI, Vitest, ESLint e Prettier. A API usa MVC adaptado a REST: rotas → controllers → services → models → PostgreSQL. A apresentação pertence ao frontend externo. Os contratos JSON existentes e as 25 operações sob `/api/v1` foram preservados.
+Node.js 22+, TypeScript estrito, Fastify 5, PostgreSQL via `pg`, Zod, JWT com `jose`, hash Argon2id, plugins Fastify de CORS/Helmet/limite de requisições, Swagger/OpenAPI, Vitest, ESLint e Prettier. A API usa MVC adaptado a REST: rotas → controllers → services → models → PostgreSQL. A apresentação pertence ao frontend externo. As operações originais permanecem compatíveis; esta versão adiciona consultas e gestão de tags e auditoria.
 
 ```text
 src/
@@ -50,6 +50,8 @@ Copy-Item .env.example .env
 ```
 
 Edite `.env` localmente. Configure `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `ACCESS_TOKEN_SECRET` e `REFRESH_TOKEN_SECRET` com valores apropriados. Os segredos devem ser distintos e ter ao menos 32 caracteres. Em desenvolvimento local, `.env.example` usa `sslmode=disable`; produção exige certificado CA confiável e `MIGRATION_DATABASE_URL`. Nunca versione o arquivo `.env` ou credenciais reais.
+
+Para executar frontend, API e PostgreSQL localmente em containers, use o `docker-compose.yml` do repositório frontend `FHDOD`. Ele cria imagens multi-stage para este backend, usa o usuário de migração separado e preserva dados em um volume Docker nomeado. O fluxo está documentado no README do frontend. O serviço Render configurado em `render.yaml` não foi alterado.
 
 Variáveis e valores padrão ficam em [`.env.example`](.env.example) e são validados em `src/config/`. A configuração inclui host/porta, URLs de banco, CA TLS, pool/timeouts, segredos e duração de tokens, origens CORS, limites de requisição/submissão e nível de log.
 

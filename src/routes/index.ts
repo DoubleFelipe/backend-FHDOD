@@ -9,6 +9,7 @@ import { settingsRoutes } from './settings.js';
 import { metricsRoutes } from './metrics.js';
 import { complaintRoutes } from './complaint.js';
 import { reportRoutes } from './report.js';
+import { tagRoutes } from './tag.js';
 
 export async function apiRoutes(app: FastifyInstance) {
   app.register(healthRoutes);
@@ -21,4 +22,5 @@ export async function apiRoutes(app: FastifyInstance) {
   app.register(metricsRoutes);
   app.register(complaintRoutes);
   app.register(reportRoutes);
+  app.register(tagRoutes);
 }

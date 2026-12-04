@@ -4,11 +4,12 @@ import { loginSchema, passwordSchema, refreshSchema } from '../validators/auth.j
 import { userSchema } from '../validators/user.js';
 import { responseSchema, surveySchema } from '../validators/survey.js';
 import { sectorSchema } from '../validators/sector.js';
-import { questionSchema, deactivateSchema } from '../validators/question.js';
+import { questionSchema, questionUpdateSchema, tagSchema, tagUpdateSchema } from '../validators/question.js';
 import { settingsSchema } from '../validators/settings.js';
 import { complaintSchema, complaintQuery } from '../validators/complaint.js';
 import { metricsQuery, reportQuery } from '../validators/report.js';
 import { idParams, slugParams, sectorQuery } from '../validators/common.js';
+import { auditQuery, tagParams } from '../validators/tag.js';
 
 function jsonSchema(schema: z.ZodType) {
   const json = z.toJSONSchema(schema, { io: 'input' });
@@ -44,7 +45,9 @@ export function applyRequestSchemas(paths: typeof openApiPaths) {
   body(paths['/api/v1/surveys'].post, surveySchema);
   body(paths['/api/v1/sectors'].post, sectorSchema);
   body(paths['/api/v1/questions'].post, questionSchema);
-  body(paths['/api/v1/questions/{id}'].patch, deactivateSchema);
+  body(paths['/api/v1/questions/{id}'].patch, questionUpdateSchema);
+  body(paths['/api/v1/tags'].post, tagSchema);
+  body(paths['/api/v1/tags/{id}'].patch, tagUpdateSchema);
   body(paths['/api/v1/settings/notifications'].put, settingsSchema);
   body(paths['/api/v1/complaints/{id}'].patch, complaintSchema);
 
@@ -54,6 +57,8 @@ export function applyRequestSchemas(paths: typeof openApiPaths) {
   Object.assign(paths['/api/v1/questions/{id}'].patch, {
     parameters: parameters(idParams, 'path'),
   });
+  Object.assign(paths['/api/v1/tags/{id}'].patch, { parameters: parameters(tagParams, 'path') });
+  Object.assign(paths['/api/v1/audit'].get, { parameters: parameters(auditQuery, 'query') });
   Object.assign(paths['/api/v1/complaints/{id}'].patch, {
     parameters: parameters(idParams, 'path'),
   });

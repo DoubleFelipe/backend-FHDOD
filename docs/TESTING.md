@@ -17,7 +17,7 @@ O Vitest lê `tests/**/*.test.ts`. `tests/setup.ts` define ambiente e segredos f
 | Arquivo | Verificações |
 |---|---|
 | `tests/app.test.ts` | Liveness, chave idempotente e Swagger/OpenAPI |
-| `tests/api.integration.test.ts` | Todas as 25 operações; migrations, constraints, Argon2/JWT, refresh, logout, senha, papéis/setores, dados públicos, usuários, submissão e rollback, perguntas, notificações, métricas, ocorrências, relatórios e erros |
+| `tests/api.integration.test.ts` | Todas as 29 operações; migrations, constraints, Argon2/JWT, refresh, logout, senha, papéis/setores, dados públicos, usuários, submissão e rollback, perguntas, notificações, métricas, ocorrências, relatórios e erros |
 | `tests/http-security.test.ts` | Autenticação de todas as rotas privadas, JWT inválido, CORS/preflight, Helmet, JSON inválido, corpo grande, mídia inválida e rate limit/retry |
 | `tests/transactions.test.ts` | Rollback e descarte de conexão se o rollback falhar |
 | `tests/metrics.test.ts` | NPS, médias, satisfação e turnos em São Paulo |

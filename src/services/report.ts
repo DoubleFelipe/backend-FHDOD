@@ -21,6 +21,7 @@ export async function responses(principal: Principal, query: ReportQuery) {
         query.limit,
         query.offset,
         privileged,
+        query.tagId ?? null,
       ],
       client,
     );

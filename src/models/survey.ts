@@ -12,7 +12,9 @@ import type {
 export function findPublic(values: [slug: string], db: Database = pool) {
   return db.query<PublicSurveyRow>(
     `SELECT sv.id AS survey_id, sv.title, sv.tablet_reset_seconds, s.id AS sector_id, s.name AS sector_name,
-      COALESCE(json_agg(json_build_object('id', q.id, 'text', q.text, 'kind', q.kind, 'required', q.required, 'sectorId', q.sector_id) ORDER BY q.position) FILTER (WHERE q.id IS NOT NULL), '[]') AS questions
+      COALESCE(json_agg(json_build_object('id', q.id, 'text', q.text, 'kind', q.kind, 'required', q.required, 'sectorId', q.sector_id,
+        'tags', COALESCE((SELECT json_agg(json_build_object('id', t.id, 'label', t.label, 'triggerMaxScore', qt.trigger_max_score) ORDER BY t.label)
+          FROM question_tags qt JOIN tags t ON t.id = qt.tag_id WHERE qt.question_id = q.id AND t.active = true), '[]'::json)) ORDER BY q.position) FILTER (WHERE q.id IS NOT NULL), '[]') AS questions
     FROM surveys sv JOIN sectors s ON s.id = sv.sector_id
     LEFT JOIN questions q ON (q.sector_id = s.id OR q.sector_id IS NULL) AND q.active = true
     WHERE s.slug = $1 AND s.active = true AND sv.status = 'published'
@@ -64,17 +66,51 @@ export function findApplicableQuestions(
 }
 
 export function insertResponse(
-  values: [
-    id: string,
-    surveyId: string,
-    nps: number,
-    shift: SurveyResponse['shift'],
-    attendedAt: Date | null,
-  ],
+  values: [id: string, surveyId: string, nps: number],
   db: Database = pool,
 ) {
   return db.query<SurveyResponse>(
-    'INSERT INTO responses (id, survey_id, nps, shift, attended_at) VALUES ($1, $2, $3, $4, $5)',
+    `INSERT INTO responses (id, survey_id, nps, shift, attended_at)
+      VALUES ($1, $2, $3,
+        CASE WHEN extract(hour FROM now() AT TIME ZONE 'America/Sao_Paulo') >= 7 AND extract(hour FROM now() AT TIME ZONE 'America/Sao_Paulo') < 12 THEN 'morning'::work_shift
+          WHEN extract(hour FROM now() AT TIME ZONE 'America/Sao_Paulo') >= 12 AND extract(hour FROM now() AT TIME ZONE 'America/Sao_Paulo') < 19 THEN 'afternoon'::work_shift
+          ELSE 'night'::work_shift END,
+        now())`,
+    values,
+  );
+}
+
+export async function allowedTags(values: [questionId: string, score: number, tagIds: string[]], db: Database = pool) {
+  return db.query<{ id: string; label: string }>(
+    `SELECT qt.tag_id AS id, t.label FROM question_tags qt JOIN tags t ON t.id = qt.tag_id
+      WHERE qt.question_id = $1 AND qt.trigger_max_score >= $2 AND t.active = true AND qt.tag_id = ANY($3::uuid[])`,
+    values,
+  );
+}
+
+export function questionTagThreshold(values: [questionId: string], db: Database = pool) {
+  return db.query<{ trigger_max_score: number | null }>(
+    'SELECT max(qt.trigger_max_score)::int AS trigger_max_score FROM question_tags qt JOIN tags t ON t.id = qt.tag_id WHERE qt.question_id = $1 AND t.active = true', values,
+  );
+}
+
+export function insertResponseTag(
+  values: [responseId: string, questionId: string, tagId: string, label: string], db: Database = pool,
+) {
+  return db.query(
+    'INSERT INTO response_tags (response_id, question_id, tag_id, tag_label) VALUES ($1, $2, $3, $4)', values,
+  );
+}
+
+export function insertOtherFeedback(values: [responseId: string, questionId: string, description: string], db: Database = pool) {
+  return db.query(
+    'INSERT INTO response_tags (response_id, question_id, other_description) VALUES ($1, $2, $3)', values,
+  );
+}
+
+export function insertAudit(values: [actorId: string | null, action: string, module: string, recordId: string, beforeValues: object, afterValues: object], db: Database = pool) {
+  return db.query(
+    'INSERT INTO audit_logs (actor_id, action, module, record_id, before_values, after_values) VALUES ($1, $2, $3, $4, $5, $6)',
     values,
   );
 }

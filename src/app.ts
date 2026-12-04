@@ -53,6 +53,7 @@ export function buildApp() {
         { name: 'dashboard', description: 'Indicadores agregados.' },
         { name: 'complaints', description: 'Ocorrências associadas às respostas.' },
         { name: 'reports', description: 'Consulta paginada de respostas.' },
+        { name: 'tags', description: 'Tags e trilha de auditoria administrativa.' },
       ],
       components: {
         securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },

@@ -1,11 +1,11 @@
 import { z } from 'zod';
-import { paginationFields, periodFields, validPeriod } from './common.js';
+import { id, paginationFields, periodFields, validPeriod } from './common.js';
 export const metricsQuery = z
-  .object(periodFields)
+  .object({ ...periodFields, tagId: id.optional() })
   .strict()
   .refine(validPeriod, 'Invalid date interval');
 export const reportQuery = z
-  .object({ ...periodFields, ...paginationFields })
+  .object({ ...periodFields, tagId: id.optional(), ...paginationFields })
   .strict()
   .refine(validPeriod, 'Invalid date interval');
 export type MetricsQuery = z.infer<typeof metricsQuery>;
